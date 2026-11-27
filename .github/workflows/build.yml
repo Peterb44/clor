@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "Colors10_AMD_Gaming.zip"
+      - "Colors10_AMD_Gaming_ReadyToBuild.zip"
       - ".github/workflows/build.yml"
 
 permissions:
@@ -22,22 +22,22 @@ jobs:
         id: source
         shell: pwsh
         run: |
-          if (!(Test-Path "Colors10_AMD_Gaming.zip")) {
+          if (!(Test-Path "Colors10_AMD_Gaming_ReadyToBuild.zip")) {
             "present=false" >> $env:GITHUB_OUTPUT
             "## Build not started" >> $env:GITHUB_STEP_SUMMARY
-            "The source archive Colors10_AMD_Gaming.zip is missing from the repository root. Upload it, commit it, then run this workflow again." >> $env:GITHUB_STEP_SUMMARY
+            "The source archive Colors10_AMD_Gaming_ReadyToBuild.zip is missing from the repository root. Upload it, commit it, then run this workflow again." >> $env:GITHUB_STEP_SUMMARY
             Write-Host "::warning::Source archive is missing; no executable was built."
             exit 0
           }
 
           try {
-            Expand-Archive -LiteralPath "Colors10_AMD_Gaming.zip" -DestinationPath "src" -Force
+            Expand-Archive -LiteralPath "Colors10_AMD_Gaming_ReadyToBuild.zip" -DestinationPath "src" -Force
           } catch {
             throw "The uploaded ZIP is invalid or could not be extracted: $($_.Exception.Message)"
           }
 
           $sourceFile = Get-ChildItem -Path "src" -Filter "Colors10.cs" -Recurse -File | Select-Object -First 1
-          if (!$sourceFile) { throw "Colors10.cs was not found inside Colors10_AMD_Gaming.zip" }
+          if (!$sourceFile) { throw "Colors10.cs was not found inside Colors10_AMD_Gaming_ReadyToBuild.zip" }
           $sourceRoot = $sourceFile.Directory.FullName
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "present=true" >> $env:GITHUB_OUTPUT
