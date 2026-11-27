@@ -15,14 +15,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Decode source archive
+      - name: Validate source archive
         shell: pwsh
         run: |
-          if (!(Test-Path "Colors10_AMD_Gaming.zip.b64")) {
-            throw "Colors10_AMD_Gaming.zip.b64 is missing"
+          if (!(Test-Path "Colors10_AMD_Gaming.zip")) {
+            throw "Upload Colors10_AMD_Gaming.zip to the repository root, then push/commit it."
           }
-          $encoded = (Get-Content "Colors10_AMD_Gaming.zip.b64" -Raw).Trim()
-          [IO.File]::WriteAllBytes("$PWD\Colors10_AMD_Gaming.zip", [Convert]::FromBase64String($encoded))
           Expand-Archive -Path "Colors10_AMD_Gaming.zip" -DestinationPath "src" -Force
           if (!(Test-Path "src\Colors10.cs")) { throw "Colors10.cs missing from archive" }
 
