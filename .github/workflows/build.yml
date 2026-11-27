@@ -2,6 +2,11 @@ name: Build Colors10
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Colors10_AMD_Gaming.zip"
+      - ".github/workflows/build.yml"
 
 permissions:
   contents: read
@@ -13,16 +18,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate source archive
+      - name: Check and extract source archive
+        id: source
         shell: pwsh
         run: |
           if (!(Test-Path "Colors10_AMD_Gaming.zip")) {
-            throw "Upload Colors10_AMD_Gaming.zip to the repository root, then push/commit it."
+            "present=false" >> $env:GITHUB_OUTPUT
+            "## Build not started" >> $env:GITHUB_STEP_SUMMARY
+            "The source archive Colors10_AMD_Gaming.zip is missing from the repository root. Upload it, commit it, then run this workflow again." >> $env:GITHUB_STEP_SUMMARY
+            Write-Host "::warning::Source archive is missing; no executable was built."
+            exit 0
           }
-          Expand-Archive -Path "Colors10_AMD_Gaming.zip" -DestinationPath "src" -Force
-          if (!(Test-Path "src\Colors10.cs")) { throw "Colors10.cs missing from archive" }
+
+          try {
+            Expand-Archive -LiteralPath "Colors10_AMD_Gaming.zip" -DestinationPath "src" -Force
+          } catch {
+            throw "The uploaded ZIP is invalid or could not be extracted: $($_.Exception.Message)"
+          }
+
+          $sourceFile = Get-ChildItem -Path "src" -Filter "Colors10.cs" -Recurse -File | Select-Object -First 1
+          if (!$sourceFile) { throw "Colors10.cs was not found inside Colors10_AMD_Gaming.zip" }
+          $sourceRoot = $sourceFile.Directory.FullName
+          "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
+          "present=true" >> $env:GITHUB_OUTPUT
+          Write-Host "Found source: $($sourceFile.FullName)"
 
       - name: Build Windows executable
+        if: steps.source.outputs.present == 'true'
         shell: pwsh
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -30,20 +52,28 @@ jobs:
             $csc = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
           }
           if (!(Test-Path $csc)) { throw ".NET Framework C# compiler not found" }
-          Push-Location src
-          & $csc /nologo /target:winexe /platform:anycpu /optimize+ /out:Colors10.exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll Colors10.cs
+
+          $sourceRoot = "${{ steps.source.outputs.source_root }}"
+          $source = Join-Path $sourceRoot "Colors10.cs"
+          $outDir = Join-Path $env:GITHUB_WORKSPACE "build"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+          & $csc /nologo /target:winexe /platform:anycpu /optimize+ /out:"$outDir\Colors10.exe" /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "$source"
           if ($LASTEXITCODE -ne 0) { throw "C# compilation failed with exit code $LASTEXITCODE" }
-          if (!(Test-Path "Colors10.exe")) { throw "Build did not produce Colors10.exe" }
-          $header = [IO.File]::ReadAllBytes("Colors10.exe")
-          if ($header.Length -lt 2 -or $header[0] -ne 0x4D -or $header[1] -ne 0x5A) { throw "Output is not a Windows PE executable" }
-          Pop-Location
+          if (!(Test-Path "$outDir\Colors10.exe")) { throw "Build did not produce Colors10.exe" }
+
+          $header = [IO.File]::ReadAllBytes("$outDir\Colors10.exe")
+          if ($header.Length -lt 2 -or $header[0] -ne 0x4D -or $header[1] -ne 0x5A) {
+            throw "Output is not a Windows PE executable"
+          }
+          "## Build result" >> $env:GITHUB_STEP_SUMMARY
+          "C# compilation succeeded and a Windows PE executable was produced." >> $env:GITHUB_STEP_SUMMARY
 
       - name: Upload EXE artifact
+        if: steps.source.outputs.present == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Colors10-AMD-Windows
-          path: |
-            src/Colors10.exe
-            src/README_AR.txt
+          path: build/Colors10.exe
           if-no-files-found: error
           retention-days: 14
