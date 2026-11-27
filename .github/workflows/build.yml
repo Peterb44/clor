@@ -1,0 +1,53 @@
+name: Build Colors10
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Decode source archive
+        shell: pwsh
+        run: |
+          if (!(Test-Path "Colors10_AMD_Gaming.zip.b64")) {
+            throw "Colors10_AMD_Gaming.zip.b64 is missing"
+          }
+          $encoded = (Get-Content "Colors10_AMD_Gaming.zip.b64" -Raw).Trim()
+          [IO.File]::WriteAllBytes("$PWD\Colors10_AMD_Gaming.zip", [Convert]::FromBase64String($encoded))
+          Expand-Archive -Path "Colors10_AMD_Gaming.zip" -DestinationPath "src" -Force
+          if (!(Test-Path "src\Colors10.cs")) { throw "Colors10.cs missing from archive" }
+
+      - name: Build Windows executable
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (!(Test-Path $csc)) {
+            $csc = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          }
+          if (!(Test-Path $csc)) { throw ".NET Framework C# compiler not found" }
+          Push-Location src
+          & $csc /nologo /target:winexe /platform:anycpu /optimize+ /out:Colors10.exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll Colors10.cs
+          if ($LASTEXITCODE -ne 0) { throw "C# compilation failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path "Colors10.exe")) { throw "Build did not produce Colors10.exe" }
+          $header = [IO.File]::ReadAllBytes("Colors10.exe")
+          if ($header.Length -lt 2 -or $header[0] -ne 0x4D -or $header[1] -ne 0x5A) { throw "Output is not a Windows PE executable" }
+          Pop-Location
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Colors10-AMD-Windows
+          path: |
+            src/Colors10.exe
+            src/README_AR.txt
+          if-no-files-found: error
+          retention-days: 14
